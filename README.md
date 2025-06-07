@@ -53,15 +53,10 @@ pip install -r requirements.txt
 Only training:
 
 ```bash
-conda create -n synthclip-train python=3.10 -y &&
-conda activate synthclip-train &&
-# pip install https://github.com/vllm-project/vllm/releases/download/v0.3.0/vllm-0.3.0+cu118-cp310-cp310-manylinux1_x86_64.whl &&
-# pip uninstall torch -y &&
-pip install torch==2.1.2 torchvision==0.16.2 torchaudio==2.1.2 --index-url https://download.pytorch.org/whl/cu118
-echo perhaps try conda install pytorch==2.1.2 torchvision==0.20.0 torchaudio==2.5.0  pytorch-cuda=11.8 -c pytorch -c nvidia -y
-pip uninstall xformers -y &&
-pip install xformers==0.0.23.post1 --index-url https://download.pytorch.org/whl/cu118 &&
-pip install -r requirements.txt
+conda create -n synthclip-train-c python pytorch torchvision torchaudio pytorch-cuda -c pytorch -c nvidia -y &&
+conda activate synthclip-train-c &&
+pip install -r requirements.txt --upgrade-strategy only-if-needed
+# conda deactivate; conda env remove -n synthclip-train-c
 ```
 
 Debugging wds:
