@@ -317,7 +317,7 @@ def main(args):
 
     if utils.is_main_process() and args.wandb:
         wandb_id = os.path.split(args.output_dir)[-1]
-        wandb.init(project="slip", id=wandb_id, config=args, resume="allow")
+        wandb.init(project="synthci-clip", id=wandb_id, config=args, resume="allow")
 
     print(args)
 

@@ -678,12 +678,14 @@ def set_dataset_helper(dataset_name: str, args):
         "flux-boreal-0.3m": {
             "type": "csv",
             "path": f"{ROOT_DATA_PATH}/flux-boreal/0.3m.csv",
-            "csv_prefix": f"{ROOT_DATA_PATH}/flux-boreal"
+            "csv_prefix": f"{ROOT_DATA_PATH}/flux-boreal",
+            "csv_img_key": "filename",
         },
         "flux-boreal-3m": {
             "type": "csv",
             "path": f"{ROOT_DATA_PATH}/flux-boreal/3m.csv", 
-            "csv_prefix": f"{ROOT_DATA_PATH}/flux-boreal"
+            "csv_prefix": f"{ROOT_DATA_PATH}/flux-boreal",
+            "csv_img_key": "filename"
         },
         
         # SynthCI datasets
@@ -725,9 +727,8 @@ def set_dataset_helper(dataset_name: str, args):
     # CSV specific configs
     if config["type"] == "csv":
         args.csv_prefix = Path(config["csv_prefix"])
-        args.csv_img_key = "image_path"  # Default for our CSVs
-        args.csv_caption_key = "caption"  # Default for our CSVs
-        args.csv_separator = "\t"         # Default separator
+        if "csv_img_key" in config:
+            args.csv_img_key = config["csv_img_key"]
     
     # WebDataset specific configs  
     elif config["type"] == "webdataset":
