@@ -7,6 +7,7 @@ import random
 import sys
 from dataclasses import dataclass
 from multiprocessing import Value
+from pathlib import Path
 
 import braceexpand
 import numpy as np
@@ -640,3 +641,96 @@ def get_train_data(args, preprocess_fns, epoch=0, tokenizer=None):
     )
 
     return train_data
+
+
+def set_dataset_helper(dataset_name: str, args):
+    """Configure dataset parameters based on predefined dataset names.
+    
+    Args:
+        dataset_name: Name of the dataset (e.g. cc3m, synthci-30, etc.)
+        args: ArgumentParser args to be modified in-place
+    """
+    # Base data paths
+    IMAGENET_VAL_ROOT = os.environ.get("IMAGENET_VAL_ROOT", None)
+    if IMAGENET_VAL_ROOT is not None and Path(IMAGENET_VAL_ROOT).exists():
+        print(f"Found {IMAGENET_VAL_ROOT=} overriding {args.imagenet_val_dir=}")
+        args.imagenet_val_dir = IMAGENET_VAL_ROOT
+
+    ROOT_DATA_PATH = os.environ.get("ROOT_DATA_PATH",
+                                    default=Path.cwd() / 'data')
+    if ROOT_DATA_PATH != "/gpfs-volume/ba-volume/datasets":
+        raise ValueError(f"wth! {ROOT_DATA_PATH=}")
+    
+    dataset_configs = {
+        # Common Crawl datasets
+        "cc3m": {
+            "type": "webdataset",
+            "path": f"{ROOT_DATA_PATH}/cc3m/{{000000000..000002876}}.tar",
+            "num_samples": 2876999
+        },
+        "cc12m": {
+            "type": "webdataset", 
+            "path": f"{ROOT_DATA_PATH}/cc12m/{{000000000..000010503}}.tar",
+            "num_samples": 10500000
+        },
+        
+        # Flux Boreal datasets
+        "flux-boreal-0.3m": {
+            "type": "csv",
+            "path": f"{ROOT_DATA_PATH}/flux-boreal/0.3m.csv",
+            "csv_prefix": f"{ROOT_DATA_PATH}/flux-boreal"
+        },
+        "flux-boreal-3m": {
+            "type": "csv",
+            "path": f"{ROOT_DATA_PATH}/flux-boreal/3m.csv", 
+            "csv_prefix": f"{ROOT_DATA_PATH}/flux-boreal"
+        },
+        
+        # SynthCI datasets
+        "synthci-30": {
+            "type": "csv",
+            "path": f"{ROOT_DATA_PATH}/SynthCI-30/30m.csv",
+            "csv_prefix": f"{ROOT_DATA_PATH}/SynthCI-30/data"
+        },
+        "synthci-30-0.3m": {
+            "type": "csv", 
+            "path": f"{ROOT_DATA_PATH}/SynthCI-30/0.3m.csv",
+            "csv_prefix": f"{ROOT_DATA_PATH}/SynthCI-30/data"
+        },
+        "synthci-30-3m": {
+            "type": "csv",
+            "path": f"{ROOT_DATA_PATH}/SynthCI-30/3m.csv",
+            "csv_prefix": f"{ROOT_DATA_PATH}/SynthCI-30/data"
+        },
+        
+        # Special cases
+        "synthclip": True,  # Overridden later :)
+        "manual": None,  # Do nothing, use provided args
+        "none": None,    # Do nothing
+        "skipped": None  # Do nothing
+    }
+    dataset_configs["synthclip"] = dataset_configs["synthci-30"]
+
+    if dataset_name not in dataset_configs or dataset_configs[dataset_name] is None:
+        return  # Keep existing args for manual/none/skipped
+    else:
+        print(f"Setting dataset to {dataset_name} with config: {dataset_configs[dataset_name]=}...")
+
+    config = dataset_configs[dataset_name]
+    
+    # Update args
+    args.dataset_type = config["type"]
+    args.train_data = config["path"]
+    
+    # CSV specific configs
+    if config["type"] == "csv":
+        args.csv_prefix = Path(config["csv_prefix"])
+        args.csv_img_key = "image_path"  # Default for our CSVs
+        args.csv_caption_key = "caption"  # Default for our CSVs
+        args.csv_separator = "\t"         # Default separator
+    
+    # WebDataset specific configs  
+    elif config["type"] == "webdataset":
+        if "num_samples" in config:
+            args.train_num_samples = config["num_samples"]
+        print('Untested! the lord be with you')

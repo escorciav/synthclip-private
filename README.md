@@ -84,6 +84,13 @@ Our project is organized into three main folders, each dedicated to a specific s
 
 2. **`ImageGen`**: After generating the text, move on to this folder. It uses the synthetic text data to generate corresponding synthetic images.
 
+```bash
+conda create -n flux-gen python=3.12 -y &&
+conda activate flux-gen &&
+pip install torch==2.6.0 torchvision==0.21.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cu118 &&
+pip install transformers diffusers accelerate pandas protobuf sentencepiece
+```
+
 3. **`Training`**: The final stage of the pipeline. Once you have your synthetic text-image pairs, this folder contains the code to train the SynthCLIP model.
 
 ### Pipeline Overview:

@@ -42,7 +42,12 @@ def get_args_parser():
         "--dataset",
         default="synthclip",
         type=str,
-        choices=["cc3m", "cc12m", "synthclip"],
+        choices=["cc3m", "cc12m", "flux-boreal-0.3m", "flux-boreal-3m", 
+                 "synthci-30-0.3m", "synthci-30-3m", "synthci-30",
+                 "synthclip", # the latter maps to synthci-30
+                 "manual", "none", "skipped", # allow clutter
+        ],
+        help="dataset helper to avoid clutter in bash/cli",
     )
     parser.add_argument(
         "--dataset-type", default="csv", type=str, choices=["csv", "webdataset"]
@@ -141,6 +146,7 @@ def get_args_parser():
     parser.add_argument("--gpu", default=None, type=int, help="GPU id to use.")
     parser.add_argument("--wandb", action="store_true", help="Enable WandB logging")
     parser.add_argument("--save-images", action="store_true", help="Save images during training")
+    parser.add_argument("--keep-ratio", action="store_true", help="Support synthclip/simclr preproc")
     return parser
 
 
@@ -239,18 +245,22 @@ def main(args):
     cudnn.benchmark = True
 
     # Data loading code
+    datasets.set_dataset_helper(args.dataset, args)
     print("=> creating dataset")
     tokenizer = SimpleTokenizer()
     normalize = transforms.Normalize(
         mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]
     )
-    train_transform = transforms.Compose(
-        [
-            transforms.RandomResizedCrop(224, scale=(0.5, 1.0)),
-            transforms.ToTensor(),
-            normalize,
-        ]
-    )
+    train_transform = [
+        transforms.RandomResizedCrop(224, scale=(0.5, 1.0)),
+        transforms.ToTensor(),
+        normalize,
+    ]
+    if args.keep_ratio:
+        train_transform = [
+            transforms.Resize(256, interpolation=Image.BICUBIC, antialias=True, max_size=256),
+        ] + train_transform
+    train_transform = transforms.Compose(train_transform)
     val_transform = transforms.Compose(
         [
             transforms.Resize(224),
