@@ -12,6 +12,7 @@ export IMAGENET_VAL_ROOT=/gpfs-volume/ba-volume/y.ouali/imagenet/val
 LOG_DIR=$WORKDIR/slip_logs
 EXP_NAME=vitb16-synthclip-scratch-fxb3m
 TRAIN_DATA_PARAMS="--dataset $DATASET"
+TRAIN_DATA_PARAMS="$TRAIN_DATA_PARAMS --keep-ratio"  # only for flux-{boreal,schnell}_v0
 # Default?
 TRAIN_PARAMS="--workers 6 --epochs 40 --warmup-epochs 1 --batch-size $batch_size --lr 5e-4 --wd 0.5"
 WANDB="--wandb"
