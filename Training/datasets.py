@@ -60,7 +60,7 @@ class CsvDataset(Dataset):
     def __getitem__(self, idx):
         img_path = self.images[idx]
         if self.prefix is not None:
-            self.images = self.prefix / img_path
+            img_path = self.prefix / img_path
         images = self.transforms(Image.open(str(img_path)).convert("RGB"))
         texts = self.tokenize([str(self.captions[idx])])[0]
         return images, texts
