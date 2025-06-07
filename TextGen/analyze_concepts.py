@@ -55,8 +55,11 @@ def analyze_concept_distribution(analyzed_folder, metadata_path, output_dir):
     for json_file in Path(analyzed_folder).glob('*.json'):
         with open(json_file) as f:
             analyzed = json.load(f)
-            for caption_data in analyzed.values():
-                for concept in caption_data['concepts']:
+            # analyzed is now a list of [text, concept_ids] pairs
+            for _, concept_ids in analyzed:
+                # Convert concept IDs to actual concepts using metadata
+                concepts = [metadata[idx] for idx in concept_ids]
+                for concept in concepts:
                     concept_counts[concept] += 1
     
     # Create DataFrame for visualization
@@ -105,25 +108,24 @@ def main():
     # Step 1: Prepare captions
     captions_dir = prepare_captions(args.captions_csv, args.mapping_csv, args.output_dir)
     
-    # Step 2: Run substring matching
+    # Step 2: Run substring matching (with caching)
     analyzed_dir = os.path.join(args.output_dir, 'synthetic_captions_with_count')
-    print("\nRunning substring matching...")
-    result = run([
-        'python', 'substr_matching.py',
-        '--synthetic_captions_folder', captions_dir,
-        '--captions_with_count_folder', analyzed_dir,
-        '--metadata_filepath', args.metadata_json,
-        '--num_processes', str(args.num_processes)
-    ], capture_output=True, text=True)
-    
-    if result.returncode != 0:
-        print("Error running substr_matching.py:")
-        print(result.stderr)
-        raise RuntimeError("Substring matching failed")
-    
-    if not os.path.exists(analyzed_dir) or not any(Path(analyzed_dir).glob('*.json')):
-        print("Warning: No JSON files were generated in", analyzed_dir)
-        print("substr_matching.py output:", result.stdout)
+    if os.path.exists(analyzed_dir) and any(Path(analyzed_dir).glob('*.json')):
+        print("Using cached substring matching results...")
+    else:
+        print("\nRunning substring matching...")
+        result = run([
+            'python', 'substr_matching.py',
+            '--synthetic_captions_folder', captions_dir,
+            '--captions_with_count_folder', analyzed_dir,
+            '--metadata_filepath', args.metadata_json,
+            '--num_processes', str(args.num_processes)
+        ], capture_output=True, text=True)
+        
+        if result.returncode != 0:
+            print("Error running substr_matching.py:")
+            print(result.stderr)
+            raise RuntimeError("Substring matching failed")
     
     # Step 3: Analyze and visualize distribution
     df = analyze_concept_distribution(analyzed_dir, args.metadata_json, args.output_dir)
