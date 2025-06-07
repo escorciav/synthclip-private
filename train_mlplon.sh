@@ -16,7 +16,7 @@ TRAIN_DATA_PARAMS="--dataset $DATASET"
 TRAIN_PARAMS="--workers 6 --epochs 40 --warmup-epochs 1 --batch-size $batch_size --lr 5e-4 --wd 0.5"
 WANDB="--wandb"
 # Debug
-# TRAIN_PARAMS="--workers 6 --epochs 1 --warmup-epochs 1 --batch-size $batch_size --lr 5e-4 --wd 0.5"
+# TRAIN_PARAMS="--max-iter 10 --workers 6 --epochs 1 --warmup-epochs 1 --batch-size $batch_size --lr 5e-4 --wd 0.5"
 # WANDB=""
 WANDB_KEY=$HOME_HAA/.netrc
 
@@ -49,8 +49,6 @@ cd $WORKDIR/Training || { echo "Cannot access $WORKDIR/Training"; exit 1; }
 # TRAIN_DATA_PARAMS="--train-data $CCxM_PATH --train-num-samples $CCxM_NUM_SAMPLES --dataset-type webdataset --resume $MODEL_CACHE_PATH/synthclip-30m/checkpoint_best.pt"
 # EXP_NAME=vitb16-synthclip-ft
 # TRAIN_PARAMS="--epochs 5 --lr-start 1e-6 --lr 5e-6 --lr-end 1e-7 --resume-only-weights 1 $batch_size"
-# 8x RTX 2080 Ti (debuggin multiprocessing)
-# TRAIN_PARAMS="--epochs 1 --lr-start 1e-6 --lr 5e-6 --lr-end 1e-7 --resume-only-weights 1 --batch-size 64"
 
 # SynthCI. Short version - dataset helper handles all the config
 # TRAIN_DATA_PARAMS="--dataset synthci-30-3m"
