@@ -126,7 +126,8 @@ def get_args_parser():
         "--gather-with-grad", action="store_true", help="gather features with gradients"
     )
     # System
-    parser.add_argument("--print-freq", default=100, type=int, help="print frequency")
+    parser.add_argument("--max-iter", default=-1, type=int, help="maximum number of iterations for debugging (default: -1 = no limit)")
+    parser.add_argument("--print-freq", default=-1, type=int, help="print frequency (default: -1 = 10% of iterations per epoch)")
     parser.add_argument(
         "-j",
         "--workers",
@@ -388,7 +389,11 @@ def train(train_loader, model, criterion, optimizer, scaler, epoch, lr_schedule,
     mem = AverageMeter("Mem (GB)", ":6.1f")
     metric_names = models.get_metric_names()
     iters_per_epoch = train_loader.num_batches // args.update_freq
-
+    
+    # Set print_freq to 10% of iterations if default value (-1) is used
+    if args.print_freq == -1:
+        args.print_freq = max(1, iters_per_epoch // 10)
+    
     metrics = OrderedDict([(name, AverageMeter(name, ":.2e")) for name in metric_names])
     progress = ProgressMeter(
         iters_per_epoch,
@@ -402,6 +407,11 @@ def train(train_loader, model, criterion, optimizer, scaler, epoch, lr_schedule,
     end = time.time()
     for data_iter, inputs in enumerate(train_loader):
         optim_iter = data_iter // args.update_freq
+
+        # Check if we've reached max iterations (for debugging)
+        if args.max_iter > 0 and optim_iter >= args.max_iter:
+            logging.info(f"Stopping early at iteration {optim_iter} due to --max-iter={args.max_iter}")
+            break
 
         # measure data loading time
         data_time.update(time.time() - end)
