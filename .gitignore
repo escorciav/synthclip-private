@@ -3,6 +3,7 @@
 Training/*log*
 Training/wandb
 *.txt
+*.json
 
 # Model Folders
 *cache

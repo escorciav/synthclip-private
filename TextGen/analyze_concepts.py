@@ -32,11 +32,11 @@ def prepare_captions(captions_csv, mapping_csv, output_dir):
         batch = mapping_df.iloc[i:i + batch_size]
         batch_captions = captions_df.iloc[batch['caption_idx']]['caption'].values
         
-        # Write batch to file
-        filename = f"captions_{i//batch_size}.txt"
+        # Write batch to JSON instead of TXT
+        filename = f"captions_{i//batch_size}.json"
         with open(os.path.join(captions_dir, filename), 'w') as f:
-            for caption in batch_captions:
-                f.write(f"{caption}\n")
+            # Convert numpy array to list for JSON serialization
+            json.dump(batch_captions.tolist(), f)
     
     return captions_dir
 
