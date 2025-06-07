@@ -43,14 +43,14 @@ class CsvDataset(Dataset):
         self, input_filename, transforms, img_key, caption_key, sep="\t", tokenizer=None,
         prefix=None
     ):
-        logging.debug(f"Loading csv data from {input_filename}.")
+        logging.info(f"Loading CSV dataset from '{input_filename}', {prefix=}")
         df = pd.read_csv(input_filename, sep=sep)
 
         self.images = df[img_key].tolist()
         self.prefix = prefix    
         self.captions = df[caption_key].tolist()
         self.transforms = transforms
-        logging.debug("Done loading data.")
+        logging.info(f"Loaded {len(df)} samples from CSV dataset")
 
         self.tokenize = tokenizer
 

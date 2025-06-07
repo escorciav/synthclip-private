@@ -6,12 +6,23 @@
 import argparse
 from collections import OrderedDict
 import json
+import logging
 import math
 import os
 import sys
 import time
 from pathlib import Path
 import wandb
+
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(levelname)s - %(message)s',
+    handlers=[
+        logging.StreamHandler(sys.stdout),  # Print to console
+        logging.FileHandler('training.log')  # Save to file
+    ]
+)
 
 import numpy as np
 import torch
