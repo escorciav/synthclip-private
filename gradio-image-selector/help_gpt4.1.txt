@@ -1,0 +1,2 @@
+I believe the counting is giving 10 per cfg is correct, but I need to count also how many time the user chose preferred a given image (and its corresponding cfg) for a given caption. then, report some sort of ratio. does it make sense?
+btw update the markdown in the bottom to show counter and cfg ranking along the way
