@@ -19,23 +19,30 @@ class ImageSelector:
         self.total_captions = len(self.df)
         self.done = False
         self.cfg_counter = Counter()
+        self.counted_captions = set()  # Track which captions have been counted
 
     def get_images_for_caption(self, caption_idx):
         pattern = f"{IMAGE_BASE_DIR}/*_cfg-*/{caption_idx}_*.webp"
         images = glob.glob(pattern)
         random.shuffle(images)
-        # Count cfgs for the images shown
-        for img_path in images[:MAX_IMAGES]:
-            match = re.search(r'_cfg-([^-/]*)', img_path)
-            if match:
-                self.cfg_counter[match.group(1)] += 1
         return images[:MAX_IMAGES]
+
+    def count_cfgs_for_caption(self, caption_idx, images):
+        # Only count if this caption hasn't been counted yet
+        if caption_idx not in self.counted_captions:
+            for img_path in images:
+                match = re.search(r'_cfg-([^-/]*)', img_path)
+                if match:
+                    self.cfg_counter[match.group(1)] += 1
+            self.counted_captions.add(caption_idx)
 
     def next_caption_with_images(self, direction=1):
         # Move to next/prev caption with images or until done
         while 0 <= self.current_index < self.total_captions:
             images = self.get_images_for_caption(self.current_index)
             if images:
+                # Only count if not already counted
+                self.count_cfgs_for_caption(self.current_index, images)
                 return images
             else:
                 self.empty_caption_count += 1
@@ -58,6 +65,10 @@ class ImageSelector:
             return self.get_statistics()
 
         images = self.get_images_for_caption(self.current_index)
+        # Only count cfgs if this is the first time visiting this caption
+        if self.current_index not in self.counted_captions and images:
+            self.count_cfgs_for_caption(self.current_index, images)
+
         # If no images, try to skip to next with images
         if not images:
             images = self.next_caption_with_images(direction=1)
