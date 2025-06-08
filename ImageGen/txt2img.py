@@ -67,7 +67,7 @@ def create_pipe(args):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--model_name", type=str, **MODELS_BY_STAGE["generation"])
-    parser.add_argument("--guidance_scale", type=float, default=2.0)
+    parser.add_argument("--guidance_scale", type=float, default=1.0)
     parser.add_argument("--lora", type=str, default=None)
     parser.add_argument("--lora_scale", type=float, default=0.8)
     parser.add_argument("--num_images_per_prompt", type=int, default=1)
