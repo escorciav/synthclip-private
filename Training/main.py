@@ -270,7 +270,7 @@ def main(args):
     ]
     if args.keep_ratio:
         train_transform = [
-            transforms.Resize(256, interpolation=Image.BICUBIC, antialias=True, max_size=256),
+            transforms.Resize((256, 256), interpolation=Image.BICUBIC, antialias=True),
         ] + train_transform
     train_transform = transforms.Compose(train_transform)
     val_transform = transforms.Compose(

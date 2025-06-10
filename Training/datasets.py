@@ -658,8 +658,6 @@ def set_dataset_helper(dataset_name: str, args):
 
     ROOT_DATA_PATH = os.environ.get("ROOT_DATA_PATH",
                                     default=Path.cwd() / 'data')
-    if ROOT_DATA_PATH != "/gpfs-volume/ba-volume/datasets":
-        raise ValueError(f"wth! {ROOT_DATA_PATH=}")
     
     dataset_configs = {
         # Common Crawl datasets
