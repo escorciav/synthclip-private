@@ -57,6 +57,8 @@ def get_args_parser():
                  "synthci-30-0.3m", "synthci-30-3m", "synthci-30",
                  "synthclip", # the latter maps to synthci-30
                  "manual", "none", "skipped", # allow clutter
+                 "flux-boreal-0.3m+synthci-30-2.7m",
+                 "flux-boreal-1.5m+synthci-30-1.5m",
         ],
         help="dataset helper to avoid clutter in bash/cli",
     )

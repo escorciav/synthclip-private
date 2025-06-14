@@ -703,6 +703,20 @@ def set_dataset_helper(dataset_name: str, args):
             "csv_prefix": f"{ROOT_DATA_PATH}/SynthCI-30/data"
         },
         
+        # Mixed datasets
+        "flux-boreal-0.3m+synthci-30-2.7m": {
+            "type": "csv",
+            "path": f"{ROOT_DATA_PATH}/flux-boreal/3m-0.1.csv", 
+            "csv_prefix": f"{ROOT_DATA_PATH}/flux-boreal",
+            "csv_img_key": "filename"
+        },
+        "flux-boreal-1.5m+synthci-30-1.5m": {
+            "type": "csv",
+            "path": f"{ROOT_DATA_PATH}/flux-boreal/3m-0.5.csv", 
+            "csv_prefix": f"{ROOT_DATA_PATH}/flux-boreal",
+            "csv_img_key": "filename"
+        },
+
         # Special cases
         "synthclip": True,  # Overridden later :)
         "manual": None,  # Do nothing, use provided args
