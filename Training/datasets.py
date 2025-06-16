@@ -47,7 +47,7 @@ class CsvDataset(Dataset):
         df = pd.read_csv(input_filename, sep=sep)
 
         self.images = df[img_key].tolist()
-        self.prefix = prefix    
+        self.prefix = prefix
         self.captions = df[caption_key].tolist()
         self.transforms = transforms
         logging.info(f"Loaded {len(df)} samples from CSV dataset")
@@ -645,7 +645,7 @@ def get_train_data(args, preprocess_fns, epoch=0, tokenizer=None):
 
 def set_dataset_helper(dataset_name: str, args):
     """Configure dataset parameters based on predefined dataset names.
-    
+
     Args:
         dataset_name: Name of the dataset (e.g. cc3m, synthci-30, etc.)
         args: ArgumentParser args to be modified in-place
@@ -658,7 +658,7 @@ def set_dataset_helper(dataset_name: str, args):
 
     ROOT_DATA_PATH = os.environ.get("ROOT_DATA_PATH",
                                     default=Path.cwd() / 'data')
-    
+
     dataset_configs = {
         # Common Crawl datasets
         "cc3m": {
@@ -667,11 +667,11 @@ def set_dataset_helper(dataset_name: str, args):
             "num_samples": 2876999
         },
         "cc12m": {
-            "type": "webdataset", 
+            "type": "webdataset",
             "path": f"{ROOT_DATA_PATH}/cc12m/{{000000000..000010503}}.tar",
             "num_samples": 10500000
         },
-        
+
         # Flux Boreal datasets
         "flux-boreal-0.3m": {
             "type": "csv",
@@ -681,11 +681,11 @@ def set_dataset_helper(dataset_name: str, args):
         },
         "flux-boreal-3m": {
             "type": "csv",
-            "path": f"{ROOT_DATA_PATH}/flux-boreal/3m.csv", 
+            "path": f"{ROOT_DATA_PATH}/flux-boreal/3m.csv",
             "csv_prefix": f"{ROOT_DATA_PATH}/flux-boreal",
             "csv_img_key": "filename"
         },
-        
+
         # SynthCI datasets
         "synthci-30": {
             "type": "csv",
@@ -693,7 +693,7 @@ def set_dataset_helper(dataset_name: str, args):
             "csv_prefix": f"{ROOT_DATA_PATH}/SynthCI-30/data"
         },
         "synthci-30-0.3m": {
-            "type": "csv", 
+            "type": "csv",
             "path": f"{ROOT_DATA_PATH}/SynthCI-30/0.3m.csv",
             "csv_prefix": f"{ROOT_DATA_PATH}/SynthCI-30/data"
         },
@@ -702,19 +702,30 @@ def set_dataset_helper(dataset_name: str, args):
             "path": f"{ROOT_DATA_PATH}/SynthCI-30/3m.csv",
             "csv_prefix": f"{ROOT_DATA_PATH}/SynthCI-30/data"
         },
-        
+
         # Mixed datasets
         "flux-boreal-0.3m+synthci-30-2.7m": {
             "type": "csv",
-            "path": f"{ROOT_DATA_PATH}/flux-boreal/3m-0.1.csv", 
+            "path": f"{ROOT_DATA_PATH}/flux-boreal/3m-0.1.csv",
             "csv_prefix": f"{ROOT_DATA_PATH}/flux-boreal",
             "csv_img_key": "filename"
         },
         "flux-boreal-1.5m+synthci-30-1.5m": {
             "type": "csv",
-            "path": f"{ROOT_DATA_PATH}/flux-boreal/3m-0.5.csv", 
+            "path": f"{ROOT_DATA_PATH}/flux-boreal/3m-0.5.csv",
             "csv_prefix": f"{ROOT_DATA_PATH}/flux-boreal",
             "csv_img_key": "filename"
+        },
+        # Technically not mixed, but a different splits of SynthCI-30
+        "synthci-30-3m-0.1": {
+            "type": "csv",
+            "path": f"{ROOT_DATA_PATH}/SynthCI-30/3m-0.1.csv",
+            "csv_prefix": f"{ROOT_DATA_PATH}/SynthCI-30/data"
+        },
+        "synthci-30-3m-0.5": {
+            "type": "csv",
+            "path": f"{ROOT_DATA_PATH}/SynthCI-30/3m-0.5.csv",
+            "csv_prefix": f"{ROOT_DATA_PATH}/SynthCI-30/data"
         },
 
         # Special cases
@@ -731,18 +742,18 @@ def set_dataset_helper(dataset_name: str, args):
         print(f"Setting dataset to {dataset_name} with config: {dataset_configs[dataset_name]=}...")
 
     config = dataset_configs[dataset_name]
-    
+
     # Update args
     args.dataset_type = config["type"]
     args.train_data = config["path"]
-    
+
     # CSV specific configs
     if config["type"] == "csv":
         args.csv_prefix = Path(config["csv_prefix"])
         if "csv_img_key" in config:
             args.csv_img_key = config["csv_img_key"]
-    
-    # WebDataset specific configs  
+
+    # WebDataset specific configs
     elif config["type"] == "webdataset":
         if "num_samples" in config:
             args.train_num_samples = config["num_samples"]
