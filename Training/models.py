@@ -5,6 +5,7 @@
 # LICENSE file in the root directory of this source tree.
 
 # Modified from github.com/openai/CLIP
+import logging
 from collections import OrderedDict
 
 import numpy as np
@@ -115,6 +116,8 @@ class CLIP(nn.Module):
         self.image_projection = nn.Parameter(torch.empty(vision_width, embed_dim))
         self.text_projection = nn.Parameter(torch.empty(transformer_width, embed_dim))
         self.logit_scale = nn.Parameter(torch.ones([]) * np.log(1 / 0.07))
+        self.debug = kwargs.get("debug", False)
+        self.debug_big_batch_1st_use = kwargs.get("debug_big_batch", self.debug)
 
         self.initialize_parameters()
 
@@ -164,7 +167,19 @@ class CLIP(nn.Module):
 
         return x
 
-    def forward(self, image, text):
+    def forward(self, image, text, *args):
+        B_i = image.shape[0]
+        self.debug = B_i < 256 or self.debug
+        if self.debug:
+            logging.info(f"image.shape: {B_i}")
+        elif B_i > 256 and self.debug_big_batch_1st_use:
+            logging.info(f"image.shape: {B_i}")
+            self.debug_big_batch_1st_use = False  # reset debug flag for big batch first use
+        # logging.info(f"image.shape: {image.shape}")
+        # logging.info(f"text.shape: {text.shape}")
+        # for i, input in enumerate(args):
+        #     logging.info(f"input_{i+2} {input.shape=}")
+
         image_embed = self.encode_image(image)
         text_embed = self.encode_text(text)
 

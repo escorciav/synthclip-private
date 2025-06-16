@@ -39,31 +39,96 @@ except ImportError:
 
 
 class CsvDataset(Dataset):
+    """Dataset for loading images and captions from a CSV file.
+
+    Notes
+    - Extra positives. If provided, it should be a CSV file with SD image paths
+      alinged wrt caption_idx of the main dataset. In our case, we generated
+      synthetic images with flux for a subset of SynthCI-30M captions. Thus, any
+      synthetic SD image is an extra positive for the caption_idx.
+    """
     def __init__(
         self, input_filename, transforms, img_key, caption_key, sep="\t", tokenizer=None,
-        prefix=None
+        prefix=None, extra_positives=None, extra_prefix='data_synthci', weight_strategy=None
     ):
         logging.info(f"Loading CSV dataset from '{input_filename}', {prefix=}")
         df = pd.read_csv(input_filename, sep=sep)
-
         self.images = df[img_key].tolist()
         self.prefix = prefix
+        self.extra_prefix = None
         self.captions = df[caption_key].tolist()
         self.transforms = transforms
-        logging.info(f"Loaded {len(df)} samples from CSV dataset")
-
         self.tokenize = tokenizer
+        self._dbg_extra = True
+
+        self.extra_positives = None
+        if extra_positives:
+            if 'caption_idx' not in df.columns:
+                raise ValueError(
+                    f"{input_filename} must contain 'caption_idx' column aligned with the extra CSV: {extra_positives}"
+                )
+            self.caption_idx = df['caption_idx']
+
+            self.extra_prefix = extra_prefix
+            df_extra = pd.read_csv(extra_positives, sep=sep)
+            if img_key in df_extra.columns:
+                extra_img_key = img_key
+            elif 'image_path' in df_extra.columns:
+                extra_img_key = 'image_path'
+            else:
+                raise ValueError(
+                    f"Extra positives CSV must contain either '{img_key}' or 'image_path' column."
+                )
+            self.extra_positives = df_extra[extra_img_key]
+
+        self.weight_strategy = weight_strategy or [1.0, 0.5]
 
     def __len__(self):
         return len(self.captions)
 
     def __getitem__(self, idx):
-        img_path = self.images[idx]
-        if self.prefix is not None:
-            img_path = self.prefix / img_path
-        images = self.transforms(Image.open(str(img_path)).convert("RGB"))
+        img_paths = [self.prefix / self.images[idx]] if self.prefix is not None else [self.images[idx]]
+        # Check for extra positive
+        if self.extra_positives is not None:
+            if self._dbg_extra:
+                logging.info(f"Extra positives enabled, {len(img_paths)} images for caption idx {idx}")
+                self._dbg_extra = False
+            if pd.isna(self.caption_idx[idx]):
+                weights = torch.zeros((1, 2), dtype=torch.float32)
+            else:
+                weights = [self.weight_strategy]
+                extra_idx = int(self.caption_idx[idx])
+                if extra_idx in self.extra_positives.index:
+                    sd_img_path = self.extra_positives.loc[extra_idx]
+                    if self.prefix is not None and self.extra_prefix is not None:
+                        sd_img_path = self.prefix / self.extra_prefix / sd_img_path
+                    elif self.prefix is not None:
+                        sd_img_path = self.prefix / sd_img_path
+                    img_paths.append(sd_img_path)
+                    # Favor synthetic images of Flux over SD images, so we reverse the weights
+                    weights.append(self.weight_strategy[::-1])
+                else:
+                    logging.warning(
+                        f"Extra positive index {extra_idx} not found in extra positives DataFrame."
+                    )
+                weights = torch.Tensor(weights).float()
+        images = [self.transforms(Image.open(str(p)).convert("RGB")) for p in img_paths]
         texts = self.tokenize([str(self.captions[idx])])[0]
-        return images, texts
+
+        if self.extra_positives is not None:
+            if isinstance(texts, torch.Tensor):
+                texts = texts.unsqueeze(0)
+                if len(img_paths) > 1:
+                    texts = texts.repeat(len(images), 1)
+            if len(images) > 1 and isinstance(images[0], torch.Tensor):
+                images = torch.stack(images)
+            elif isinstance(images[0], torch.Tensor):
+                images = images[0].unsqueeze(0)
+            else:
+                raise NotImplemented('WTH!')
+            return images, texts, weights, len(images)
+        else:
+            return images, texts
 
 
 class SharedEpoch:
@@ -514,7 +579,9 @@ def get_csv_dataset(args, preprocess_fn, is_train, epoch=0, tokenizer=None):
         caption_key=args.csv_caption_key,
         sep=args.csv_separator,
         tokenizer=tokenizer,
-        prefix=args.csv_prefix
+        prefix=args.csv_prefix,
+        extra_positives=args.extra_positives if args.extra_positives else None,
+        weight_strategy=args.weight_strategy if args.weight_strategy else None,
     )
     num_samples = len(dataset)
     sampler = DistributedSampler(dataset) if args.distributed and is_train else None
@@ -528,6 +595,7 @@ def get_csv_dataset(args, preprocess_fn, is_train, epoch=0, tokenizer=None):
         pin_memory=True,
         sampler=sampler,
         drop_last=is_train,
+        collate_fn=multi_image_collate if args.extra_positives is not None else None,
     )
     dataloader.num_samples = num_samples
     dataloader.num_batches = len(dataloader)
@@ -641,6 +709,20 @@ def get_train_data(args, preprocess_fns, epoch=0, tokenizer=None):
     )
 
     return train_data
+
+
+def multi_image_collate(batch):
+    images, texts, weights_list, num_instances = zip(*batch)
+    texts = torch.cat(texts, dim=0)  # (batch, ...)
+    images = torch.cat(images, dim=0) # (batch, max_images, C, H, W)
+    weights = torch.cat(weights_list, dim=0)  # (batch, 2)
+    actual_batch_size = sum(num_instances)
+    if texts.shape[0] != images.shape[0] != weights.shape[0]:
+        # import ipdb; ipdb.set_trace()
+        raise ValueError(
+            f"Batch size mismatch: {texts.shape[0]} != {images.shape[0]} != {weights.shape[0]}, {actual_batch_size=}"
+        )
+    return images, texts, weights, torch.tensor(num_instances)
 
 
 def set_dataset_helper(dataset_name: str, args):

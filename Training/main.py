@@ -128,6 +128,10 @@ def get_args_parser():
     parser.add_argument(
         "--gather-with-grad", action="store_true", help="gather features with gradients"
     )
+    parser.add_argument("--extra-positives", default=None, type=Path,
+                        help="CSV with extra positives (e.g., synthci-30-3m)")
+    parser.add_argument("--weight-strategy", default=[1.0, 0.5], nargs='+',
+                        help="List of weights for [flux, sd]")
     # System
     parser.add_argument("--max-iter", default=-1, type=int, help="maximum number of iterations for debugging (default: -1 = no limit)")
     parser.add_argument("--print-freq", default=-1, type=int, help="print frequency (default: -1 = 10% of iterations per epoch)")
@@ -162,6 +166,7 @@ def get_args_parser():
     parser.add_argument("--wandb", action="store_true", help="Enable WandB logging")
     parser.add_argument("--save-images", action="store_true", help="Save images during training")
     parser.add_argument("--keep-ratio", action="store_true", help="Support synthclip/simclr preproc")
+    parser.add_argument("--debug", action="store_true", help="Max verbosity for debugging")
     return parser
 
 
@@ -183,7 +188,7 @@ def main(args):
 
     # create model
     print("=> creating model: {}".format(args.model))
-    model = getattr(models, args.model)()
+    model = getattr(models, args.model)(debug=args.debug)
 
     model.cuda(args.gpu)
 
@@ -663,5 +668,10 @@ if __name__ == "__main__":
         "SLIP training and evaluation", parents=[get_args_parser()]
     )
     args = parser.parse_args()
+    if args.max_iter > 0:
+        if not args.debug:
+            logging.info(f"Enabling debug mode due to --max-iter={args.max_iter}")
+            args.debug = True
+        logging.info(f"Debug mode: limiting to {args.max_iter} iterations")
     os.makedirs(args.output_dir, exist_ok=True)
     main(args)
