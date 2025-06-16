@@ -53,12 +53,13 @@ def get_args_parser():
         "--dataset",
         default="synthclip",
         type=str,
-        choices=["cc3m", "cc12m", "flux-boreal-0.3m", "flux-boreal-3m", 
+        choices=["cc3m", "cc12m", "flux-boreal-0.3m", "flux-boreal-3m",
                  "synthci-30-0.3m", "synthci-30-3m", "synthci-30",
                  "synthclip", # the latter maps to synthci-30
                  "manual", "none", "skipped", # allow clutter
-                 "flux-boreal-0.3m+synthci-30-2.7m",
+                 "flux-boreal-0.3m+synthci-30-2.7m", # mixed datasets/partitions
                  "flux-boreal-1.5m+synthci-30-1.5m",
+                 "synthci-30-3m-0.1", "synthci-30-3m-0.5",
         ],
         help="dataset helper to avoid clutter in bash/cli",
     )
@@ -391,11 +392,11 @@ def train(train_loader, model, criterion, optimizer, scaler, epoch, lr_schedule,
     mem = AverageMeter("Mem (GB)", ":6.1f")
     metric_names = models.get_metric_names()
     iters_per_epoch = train_loader.num_batches // args.update_freq
-    
+
     # Set print_freq to 10% of iterations if default value (-1) is used
     if args.print_freq == -1:
         args.print_freq = max(1, iters_per_epoch // 10)
-    
+
     metrics = OrderedDict([(name, AverageMeter(name, ":.2e")) for name in metric_names])
     progress = ProgressMeter(
         iters_per_epoch,
@@ -627,31 +628,31 @@ def accuracy(output, target, topk=(1,)):
 
 def save_images(inputs, raw_text, epoch, output_dir, num_images=5, font_size=12):
     # Create a grid of images
-    grid = vutils.make_grid(inputs[:num_images], nrow=num_images, 
+    grid = vutils.make_grid(inputs[:num_images], nrow=num_images,
                            normalize=True, scale_each=True)
-    # Convert the grid to a numpy array 
+    # Convert the grid to a numpy array
     np_grid = grid.cpu().numpy().transpose((1, 2, 0)) * 255
     # Convert the numpy array to an image
     img = Image.fromarray(np_grid.astype('uint8'))
-    
+
     # Create a new image with extra height for the text
     extra_height = int(font_size * 1.2 * num_images)
     final_img = Image.new('RGB', (img.width, img.height + extra_height), (255, 255, 255))
     # Paste the image grid
     final_img.paste(img, (0, 0))
-    
+
     # Add the text below the images
     draw = ImageDraw.Draw(final_img)
     try:
         font = ImageFont.truetype('arial.ttf', font_size)
     except OSError:
         font = ImageFont.load_default()
-        
+
     captions = raw_text[:num_images]
     caption_text = '\n'.join(str(c) for c in captions)
-        
+
     draw.text((10, img.height + 5), caption_text, fill=(0, 0, 0), font=font)
-    
+
     # Save the final image
     filename = f'images-epoch_{epoch}.jpg'
     final_img.save(os.path.join(output_dir, filename))
