@@ -49,7 +49,8 @@ class CsvDataset(Dataset):
     """
     def __init__(
         self, input_filename, transforms, img_key, caption_key, sep="\t", tokenizer=None,
-        prefix=None, extra_positives=None, extra_prefix='data_synthci', weight_strategy=None
+        prefix=None, extra_positives=None, extra_prefix='data_synthci', weight_strategy=None,
+        batch_size=None,
     ):
         logging.info(f"Loading CSV dataset from '{input_filename}', {prefix=}")
         df = pd.read_csv(input_filename, sep=sep)
@@ -60,9 +61,11 @@ class CsvDataset(Dataset):
         self.transforms = transforms
         self.tokenize = tokenizer
         self._dbg_extra = True
+        self.batch_size = None
 
         self.extra_positives = None
         if extra_positives:
+            self.batch_size = batch_size
             if 'caption_idx' not in df.columns:
                 raise ValueError(
                     f"{input_filename} must contain 'caption_idx' column aligned with the extra CSV: {extra_positives}"
@@ -126,7 +129,7 @@ class CsvDataset(Dataset):
                 images = images[0].unsqueeze(0)
             else:
                 raise NotImplemented('WTH!')
-            return images, texts, weights, len(images)
+            return images, texts, weights, len(images), self.batch_size
         else:
             return images, texts
 
@@ -582,6 +585,7 @@ def get_csv_dataset(args, preprocess_fn, is_train, epoch=0, tokenizer=None):
         prefix=args.csv_prefix,
         extra_positives=args.extra_positives if args.extra_positives else None,
         weight_strategy=args.weight_strategy if args.weight_strategy else None,
+        batch_size=args.batch_size if args.extra_positives else None,
     )
     num_samples = len(dataset)
     sampler = DistributedSampler(dataset) if args.distributed and is_train else None
@@ -712,16 +716,22 @@ def get_train_data(args, preprocess_fns, epoch=0, tokenizer=None):
 
 
 def multi_image_collate(batch):
-    images, texts, weights_list, num_instances = zip(*batch)
-    texts = torch.cat(texts, dim=0)  # (batch, ...)
-    images = torch.cat(images, dim=0) # (batch, max_images, C, H, W)
-    weights = torch.cat(weights_list, dim=0)  # (batch, 2)
-    actual_batch_size = sum(num_instances)
+    images, texts, weights_list, num_instances, batch_size = zip(*batch)
+    canonical_batch_size_per_gpu = batch_size[0]
+    texts = torch.cat(texts, dim=0)  # (batch_i, ...)
+    images = torch.cat(images, dim=0) # (batch_i, max_images, C, H, W)
+    weights = torch.cat(weights_list, dim=0)  # (batch_i, 2)
+    actual_batch_size = sum(num_instances)  # batch_i
+    assert len(num_instances) == batch_size[0]
     if texts.shape[0] != images.shape[0] != weights.shape[0]:
         # import ipdb; ipdb.set_trace()
         raise ValueError(
-            f"Batch size mismatch: {texts.shape[0]} != {images.shape[0]} != {weights.shape[0]}, {actual_batch_size=}"
+            f"Batch size mismatch: {texts.shape[0]} != {images.shape[0]} != {weights.shape[0]}, {actual_batch_size=} {canonical_batch_size_per_gpu=}"
         )
+    if actual_batch_size > canonical_batch_size_per_gpu:
+        # TODO: a hack to clip actual_batch_size to canonical_batch_size_per_gpu
+        # given a clip_idx, smth related with num_instances[clip_idx] &/or sum(num_instances[clip_idx]) are even or odd
+        raise NotImplementedError
     return images, texts, weights, torch.tensor(num_instances)
 
 
