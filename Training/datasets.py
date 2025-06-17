@@ -718,20 +718,33 @@ def get_train_data(args, preprocess_fns, epoch=0, tokenizer=None):
 def multi_image_collate(batch):
     images, texts, weights_list, num_instances, batch_size = zip(*batch)
     canonical_batch_size_per_gpu = batch_size[0]
-    texts = torch.cat(texts, dim=0)  # (batch_i, ...)
-    images = torch.cat(images, dim=0) # (batch_i, max_images, C, H, W)
-    weights = torch.cat(weights_list, dim=0)  # (batch_i, 2)
-    actual_batch_size = sum(num_instances)  # batch_i
+    texts = torch.cat(texts, dim=0)
+    images = torch.cat(images, dim=0)
+    weights = torch.cat(weights_list, dim=0)
+    num_instances = np.array(num_instances)
+    actual_batch_size = num_instances.sum()
     assert len(num_instances) == batch_size[0]
-    if texts.shape[0] != images.shape[0] != weights.shape[0]:
-        # import ipdb; ipdb.set_trace()
+    if texts.shape[0] != images.shape[0] or texts.shape[0] != weights.shape[0]:
         raise ValueError(
             f"Batch size mismatch: {texts.shape[0]} != {images.shape[0]} != {weights.shape[0]}, {actual_batch_size=} {canonical_batch_size_per_gpu=}"
         )
     if actual_batch_size > canonical_batch_size_per_gpu:
-        # TODO: a hack to clip actual_batch_size to canonical_batch_size_per_gpu
-        # given a clip_idx, smth related with num_instances[clip_idx] &/or sum(num_instances[clip_idx]) are even or odd
-        raise NotImplementedError
+        cumsum = np.cumsum(num_instances)
+        # Find the largest cutoff such that sum(num_instances[:cutoff]) <= canonical_batch_size_per_gpu
+        cutoff = np.searchsorted(cumsum, canonical_batch_size_per_gpu, side="right")
+        # If including the next sample would exceed canonical_batch_size_per_gpu, but it's a pair, skip it
+        total = cumsum[cutoff-1] if cutoff > 0 else 0
+        # If the next sample would push us over, but we haven't reached batch size, check if we want to allow a slight overflow
+        if cutoff < len(num_instances):
+            overflow = cumsum[cutoff] - canonical_batch_size_per_gpu
+            # If including the next sample doesn't overflow by more than 1 (i.e., it's a pair and we prefer 2), allow it
+            if overflow <= 1:
+                cutoff += 1
+                total = cumsum[cutoff-1]
+        images = images[:total]
+        texts = texts[:total]
+        weights = weights[:total]
+        num_instances = num_instances[:cutoff]
     return images, texts, weights, torch.tensor(num_instances)
 
 
