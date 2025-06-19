@@ -53,10 +53,10 @@ pip install -r requirements.txt
 Only training:
 
 ```bash
-conda create -n synthclip-train-c python pytorch torchvision torchaudio pytorch-cuda -c pytorch -c nvidia -y &&
-conda activate synthclip-train-c &&
+conda create -n synthclip-train python pytorch torchvision torchaudio pytorch-cuda -c pytorch -c nvidia -y &&
+conda activate synthclip-train &&
 pip install -r requirements.txt --upgrade-strategy only-if-needed
-# conda deactivate; conda env remove -n synthclip-train-c
+# conda deactivate; conda env remove -n synthclip-train
 ```
 
 Debugging wds:
