@@ -10,3 +10,5 @@ braceexpand
 webdataset==0.2.86
 pandas
 submitit
+datasets
+# ipdb  # dev steroid
