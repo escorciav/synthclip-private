@@ -10,21 +10,51 @@ import torch.nn.functional as F
 import utils
 
 
+class TripletMarginLoss(nn.Module):
+    "DIM TripletMarginLoss as PyTorch yielded nan from some reasons"
+    def __init__(self, margin=0.2):
+        super().__init__()
+        self.margin = margin
+
+    def forward(self, norm_image_embed, norm_text_embed, idx_pos=None,
+                image_pos_embed=None, **kwargs):
+        assert idx_pos is not None and image_pos_embed is not None, \
+            "idx_pos and image_pos_embed must be provided for MarginLoss"
+        image_pos_embed = F.normalize(image_pos_embed, dim=-1, p=2)
+        norm_image_embed = norm_image_embed[idx_pos, ...]
+        norm_text_embed = norm_text_embed[idx_pos, ...]
+
+        pos = (norm_text_embed * norm_image_embed).sum(dim=-1)  # similarity ↑ good
+        neg_ = (norm_text_embed * image_pos_embed).sum(-1)      # similarity ↓ good
+        loss_tri_pos = F.relu(self.margin + neg_ - pos)         # flips the sign
+
+        # Trick to sample an actual negative for triplet margin loss
+        # shuffled to get image negatives. TODO: pick hardest negatives
+        B = pos.size(0)
+        perm = torch.randperm(B, device=pos.device)
+        perm = (perm + (perm == torch.arange(B, device=pos.device))).remainder(B)  # avoid i==j
+        image_neg_embed = norm_image_embed[perm, ...]
+        neg = (norm_text_embed * image_neg_embed).sum(-1)  # similarity ↓ good
+        loss_tri_neg = F.relu(self.margin + neg - neg_)    # flips the sign
+
+        # A pedantic may name this as Quadruplet Margin loss XD
+        loss = (loss_tri_pos + loss_tri_neg).mean()
+        return {"loss_tri": loss, "loss_tri_pos": loss_tri_pos.mean(),
+                "loss_tri_neg": loss_tri_neg.mean()}
+
+
 class CLIPLoss(nn.Module):
-    def __init__(self, gather_with_grad=False):
+    def __init__(self, gather_with_grad=False, eps=1e-9):
         super().__init__()
         self.gather_with_grad = gather_with_grad
         self.labels = None
         self.last_local_batch_size = None
-        self.triplet_loss = nn.TripletMarginLoss(margin=0.2, p=2, reduction='mean')
+        self.triplet_loss = TripletMarginLoss(margin=0.2)
 
     def forward(self, outputs):
         image_embed = outputs["image_embed"]
         text_embed = outputs["text_embed"]
         logit_scale = outputs["logit_scale"]
-        if 'image_pos_embed' in outputs:
-            image_pos_embed = outputs["image_pos_embed"]
-            idx_pos = outputs["idx_pos"]
         local_batch_size = image_embed.size(0)
 
         if local_batch_size != self.last_local_batch_size:
@@ -36,10 +66,6 @@ class CLIPLoss(nn.Module):
         # normalized features
         image_embed = F.normalize(image_embed, dim=-1, p=2)
         text_embed = F.normalize(text_embed, dim=-1, p=2)
-        if 'image_pos_embed' in outputs:
-            image_pos_embed = F.normalize(image_pos_embed, dim=-1, p=2)
-            image_embed_ = image_embed[idx_pos, ...]
-            text_embed_ = text_embed[idx_pos, ...]
 
         # gather features from all GPUs
         if self.gather_with_grad:
@@ -68,11 +94,12 @@ class CLIPLoss(nn.Module):
 
         loss_out = {"clip_loss": loss_clip, "clip_acc": acc}
         if 'image_pos_embed' in outputs:
-            loss_tri = self.triplet_loss(
-                text_embed_, image_embed_, image_pos_embed)
-            loss_out["loss_tri"] = loss_tri
-                
-            loss_total = loss_clip + 0.4 * loss_tri
+            loss_tri_margin = self.triplet_loss(
+                image_embed, text_embed, **outputs)
+            for k, v in loss_tri_margin.items():
+                loss_out[k] = v
+
+            loss_total = loss_clip + 0.4 * loss_tri_margin["loss_tri"]
         else:
             loss_total = loss_clip
         loss_out["loss"] = loss_total
