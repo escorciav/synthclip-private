@@ -87,48 +87,50 @@ class CsvDataset(Dataset):
         return len(self.captions)
 
     def __getitem__(self, idx):
-        img_paths = [self.prefix / self.images[idx]] if self.prefix is not None else [self.images[idx]]
-        # Check for extra positive
         if self.extra_positives is not None:
-            if self._dbg_extra:
-                logging.info(f"Extra positives enabled, {len(img_paths)} images for caption idx {idx}")
-                self._dbg_extra = False
-            if pd.isna(self.caption_idx[idx]):
-                weights = torch.zeros((1, 2), dtype=torch.float32)
-            else:
-                weights = [self.weight_strategy]
-                extra_idx = int(self.caption_idx[idx])
-                if extra_idx in self.extra_positives.index:
-                    sd_img_path = self.extra_positives.loc[extra_idx]
-                    if self.prefix is not None and self.extra_prefix is not None:
-                        sd_img_path = self.prefix / self.extra_prefix / sd_img_path
-                    elif self.prefix is not None:
-                        sd_img_path = self.prefix / sd_img_path
-                    img_paths.append(sd_img_path)
-                    # Favor synthetic images of Flux over SD images, so we reverse the weights
-                    weights.append(self.weight_strategy[::-1])
-                else:
-                    logging.warning(
-                        f"Extra positive index {extra_idx} not found in extra positives DataFrame."
-                    )
-                weights = torch.Tensor(weights).float()
-        images = [self.transforms(Image.open(str(p)).convert("RGB")) for p in img_paths]
-        texts = self.tokenize([str(self.captions[idx])])[0]
-
-        if self.extra_positives is not None:
-            if isinstance(texts, torch.Tensor):
-                texts = texts.unsqueeze(0)
-                if len(img_paths) > 1:
-                    texts = texts.repeat(len(images), 1)
-            if len(images) > 1 and isinstance(images[0], torch.Tensor):
-                images = torch.stack(images)
-            elif isinstance(images[0], torch.Tensor):
-                images = images[0].unsqueeze(0)
-            else:
-                raise NotImplemented('WTH!')
-            return images, texts, weights, len(images)
+            return self.get_item_with_extra_positives(idx)
         else:
-            return images, texts
+            return self.get_item(idx)
+
+    def get_item(self, idx):
+        img_path = self.images[idx]
+        if self.prefix is not None:
+            img_path = self.prefix / img_path
+        images = self.transforms(Image.open(str(img_path)).convert("RGB"))
+        texts = self.tokenize([str(self.captions[idx])])[0]
+        return images, texts
+
+    def get_item_with_extra_positives(self, idx):
+        img_path = self.prefix / self.images[idx] if self.prefix is not None else [self.images[idx]]
+        images = self.transforms(Image.open(str(img_path)).convert("RGB"))
+        texts = self.tokenize([str(self.captions[idx])])[0]
+        idx_extra = 0
+
+        if self._dbg_extra:
+            logging.info(f"Extra positives enabled")
+            self._dbg_extra = False
+
+        if pd.isna(self.caption_idx[idx]):
+            image_extra = torch.empty_like(images)
+        else:
+            extra_idx = int(self.caption_idx[idx])
+            if extra_idx in self.extra_positives.index:
+                extra_img_path = self.extra_positives.loc[extra_idx]
+                if self.prefix is not None and self.extra_prefix is not None:
+                    extra_img_path = self.prefix / self.extra_prefix / extra_img_path
+                elif self.prefix is not None:
+                    extra_img_path = self.prefix / extra_img_path
+                image_extra = self.transforms(Image.open(str(extra_img_path)).convert("RGB"))
+                idx_extra = 1
+                # By default, extra_img_path is drawn from SynthCI-30M (SD)
+                # Favor synthetic images of Flux over SD images, so we reverse the weights
+                # weights.append(self.weight_strategy[::-1])
+            else:
+                raise ValueError(
+                    f"Extra positive index {extra_idx} not found in extra positives DataFrame."
+                )
+
+        return images, texts, idx_extra, image_extra
 
 
 class SharedEpoch:
@@ -595,7 +597,7 @@ def get_csv_dataset(args, preprocess_fn, is_train, epoch=0, tokenizer=None):
         pin_memory=True,
         sampler=sampler,
         drop_last=is_train,
-        collate_fn=multi_image_collate if args.extra_positives is not None else None,
+        # collate_fn=extra_pos_collate if args.extra_positives is not None else None,
     )
     dataloader.num_samples = num_samples
     dataloader.num_batches = len(dataloader)
@@ -711,7 +713,7 @@ def get_train_data(args, preprocess_fns, epoch=0, tokenizer=None):
     return train_data
 
 
-def multi_image_collate(batch):
+def extra_pos_collate(batch):
     images, texts, weights_list, num_instances = zip(*batch)
     texts = torch.cat(texts, dim=0)  # (batch, ...)
     images = torch.cat(images, dim=0) # (batch, max_images, C, H, W)

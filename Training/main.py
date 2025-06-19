@@ -188,7 +188,9 @@ def main(args):
 
     # create model
     print("=> creating model: {}".format(args.model))
-    model = getattr(models, args.model)(debug=args.debug)
+    model = getattr(models, args.model)(
+        extra_pos=True if args.extra_positives else False,
+        debug=args.debug)
 
     model.cuda(args.gpu)
 
@@ -431,7 +433,12 @@ def train(train_loader, model, criterion, optimizer, scaler, epoch, lr_schedule,
 
         if len(inputs) == 3:
             *inputs, raw_text = inputs
-        inputs = [tensor.cuda(args.gpu, non_blocking=True) for tensor in inputs]
+        if args.extra_positives is not None:
+            idx_pos, extra_pos = inputs[2:4]
+            inputs = [tensor.cuda(args.gpu, non_blocking=True) for tensor in inputs[:3]] 
+            inputs.append(extra_pos[idx_pos, ...].cuda(args.gpu, non_blocking=True))
+        else:
+            inputs = [tensor.cuda(args.gpu, non_blocking=True) for tensor in inputs]
 
         # compute output
         with amp.autocast(enabled=not args.disable_amp):
@@ -442,6 +449,7 @@ def train(train_loader, model, criterion, optimizer, scaler, epoch, lr_schedule,
 
         if not math.isfinite(loss.item()):
             print("Loss is {}, stopping training".format(loss.item()))
+            print(*[f'{k}: {v.item()}.4f' for k, v in loss_dict.items()])
             sys.exit(1)
 
         scaler.scale(loss).backward()

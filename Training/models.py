@@ -116,6 +116,7 @@ class CLIP(nn.Module):
         self.image_projection = nn.Parameter(torch.empty(vision_width, embed_dim))
         self.text_projection = nn.Parameter(torch.empty(transformer_width, embed_dim))
         self.logit_scale = nn.Parameter(torch.ones([]) * np.log(1 / 0.07))
+        self.extra_pos = kwargs.get("extra_pos", False)
         self.debug = kwargs.get("debug", False)
         self.debug_big_batch_1st_use = kwargs.get("debug_big_batch", self.debug)
 
@@ -168,26 +169,22 @@ class CLIP(nn.Module):
         return x
 
     def forward(self, image, text, *args):
-        B_i = image.shape[0]
-        self.debug = B_i < 256 or self.debug
-        if self.debug:
-            logging.info(f"image.shape: {B_i}")
-        elif B_i > 256 and self.debug_big_batch_1st_use:
-            logging.info(f"image.shape: {B_i}")
-            self.debug_big_batch_1st_use = False  # reset debug flag for big batch first use
-        # logging.info(f"image.shape: {image.shape}")
-        # logging.info(f"text.shape: {text.shape}")
-        # for i, input in enumerate(args):
-        #     logging.info(f"input_{i+2} {input.shape=}")
-
         image_embed = self.encode_image(image)
         text_embed = self.encode_text(text)
 
-        return {
+        out = {
             "image_embed": image_embed,
             "text_embed": text_embed,
             "logit_scale": self.logit_scale.exp(),
         }
+
+        if self.extra_pos:
+            idx_pos, image_pos = args[0:2]
+            image_pos_embed = self.encode_image(image_pos)
+            out["image_pos_embed"] = image_pos_embed
+            out["idx_pos"] = idx_pos
+
+        return out
 
 
 def get_loss(gather_with_grad=False):

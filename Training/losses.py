@@ -16,11 +16,15 @@ class CLIPLoss(nn.Module):
         self.gather_with_grad = gather_with_grad
         self.labels = None
         self.last_local_batch_size = None
+        self.triplet_loss = nn.TripletMarginLoss(margin=0.2, p=2, reduction='mean')
 
     def forward(self, outputs):
         image_embed = outputs["image_embed"]
         text_embed = outputs["text_embed"]
         logit_scale = outputs["logit_scale"]
+        if 'image_pos_embed' in outputs:
+            image_pos_embed = outputs["image_pos_embed"]
+            idx_pos = outputs["idx_pos"]
         local_batch_size = image_embed.size(0)
 
         if local_batch_size != self.last_local_batch_size:
@@ -32,6 +36,10 @@ class CLIPLoss(nn.Module):
         # normalized features
         image_embed = F.normalize(image_embed, dim=-1, p=2)
         text_embed = F.normalize(text_embed, dim=-1, p=2)
+        if 'image_pos_embed' in outputs:
+            image_pos_embed = F.normalize(image_pos_embed, dim=-1, p=2)
+            image_embed_ = image_embed[idx_pos, ...]
+            text_embed_ = text_embed[idx_pos, ...]
 
         # gather features from all GPUs
         if self.gather_with_grad:
@@ -47,7 +55,7 @@ class CLIPLoss(nn.Module):
         logits_per_image = logit_scale * image_embed @ text_embed_all.t()
         logits_per_text = logit_scale * text_embed @ image_embed_all.t()
 
-        loss = (
+        loss_clip = (
             F.cross_entropy(logits_per_image, self.labels)
             + F.cross_entropy(logits_per_text, self.labels)
         ) / 2
@@ -58,4 +66,14 @@ class CLIPLoss(nn.Module):
             correct = pred.eq(self.labels).sum()
             acc = 100 * correct / local_batch_size
 
-        return {"loss": loss, "clip_loss": loss, "clip_acc": acc}
+        loss_out = {"clip_loss": loss_clip, "clip_acc": acc}
+        if 'image_pos_embed' in outputs:
+            loss_tri = self.triplet_loss(
+                text_embed_, image_embed_, image_pos_embed)
+            loss_out["loss_tri"] = loss_tri
+                
+            loss_total = loss_clip + 0.4 * loss_tri
+        else:
+            loss_total = loss_clip
+        loss_out["loss"] = loss_total
+        return loss_out
