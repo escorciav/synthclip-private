@@ -18,15 +18,41 @@ class TripletMarginLoss(nn.Module):
 
     def forward(self, norm_image_embed, norm_text_embed, idx_pos=None,
                 image_pos_embed=None, **kwargs):
+        # Optionally disable triplet loss (for warmup)
+        if kwargs.get('disable_triplet', False):
+            return {"loss_tri": torch.tensor(0.0, device=norm_image_embed.device),
+                    "loss_tri_pos": torch.tensor(0.0, device=norm_image_embed.device),
+                    "loss_tri_neg": torch.tensor(0.0, device=norm_image_embed.device)}
+
         assert idx_pos is not None and image_pos_embed is not None, \
             "idx_pos and image_pos_embed must be provided for MarginLoss"
         image_pos_embed = F.normalize(image_pos_embed, dim=-1, p=2)
         norm_image_embed = norm_image_embed[idx_pos, ...]
         norm_text_embed = norm_text_embed[idx_pos, ...]
 
+        # NaN metering if debug flag is set
+        debug = kwargs.get('debug', False)
+        if debug:
+            for name, tensor in [
+                ("image_pos_embed", image_pos_embed),
+                ("norm_image_embed", norm_image_embed),
+                ("norm_text_embed", norm_text_embed)
+            ]:
+                if torch.isnan(tensor).any():
+                    print(f"[TripletMarginLoss][DEBUG] NaN detected in {name}: ", tensor)
+
         pos = (norm_text_embed * norm_image_embed).sum(dim=-1)  # similarity ↑ good
         neg_ = (norm_text_embed * image_pos_embed).sum(-1)      # similarity ↓ good
         loss_tri_pos = F.relu(self.margin + neg_ - pos)         # flips the sign
+
+        if debug:
+            for name, tensor in [
+                ("pos", pos),
+                ("neg_", neg_),
+                ("loss_tri_pos", loss_tri_pos)
+            ]:
+                if torch.isnan(tensor).any():
+                    print(f"[TripletMarginLoss][DEBUG] NaN detected in {name}: ", tensor)
 
         # Trick to sample an actual negative for triplet margin loss
         # shuffled to get image negatives. TODO: pick hardest negatives
@@ -37,8 +63,18 @@ class TripletMarginLoss(nn.Module):
         neg = (norm_text_embed * image_neg_embed).sum(-1)  # similarity ↓ good
         loss_tri_neg = F.relu(self.margin + neg - neg_)    # flips the sign
 
+        if debug:
+            for name, tensor in [
+                ("neg", neg),
+                ("loss_tri_neg", loss_tri_neg)
+            ]:
+                if torch.isnan(tensor).any():
+                    print(f"[TripletMarginLoss][DEBUG] NaN detected in {name}: ", tensor)
+
         # A pedantic may name this as Quadruplet Margin loss XD
         loss = (loss_tri_pos + loss_tri_neg).mean()
+        if debug and torch.isnan(loss):
+            print("[TripletMarginLoss][DEBUG] NaN detected in final loss", loss)
         return {"loss_tri": loss, "loss_tri_pos": loss_tri_pos.mean(),
                 "loss_tri_neg": loss_tri_neg.mean()}
 

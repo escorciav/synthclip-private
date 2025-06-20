@@ -191,8 +191,11 @@ def get_loss(gather_with_grad=False):
     return losses.CLIPLoss(gather_with_grad=gather_with_grad)
 
 
-def get_metric_names():
-    return ["loss", "clip_loss", "clip_acc"]
+def get_metric_names(triplet_loss=False):
+    names = ["loss", "clip_loss", "clip_acc"]
+    if triplet_loss:
+        names.extend(["loss_tri", "loss_tri_pos", "loss_tri_neg"])
+    return names            
 
 
 def CLIP_VITB16(**kwargs):

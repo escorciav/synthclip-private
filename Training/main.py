@@ -397,7 +397,7 @@ def train(train_loader, model, criterion, optimizer, scaler, epoch, lr_schedule,
     batch_time = AverageMeter("Time", ":6.2f")
     data_time = AverageMeter("Data", ":6.2f")
     mem = AverageMeter("Mem (GB)", ":6.1f")
-    metric_names = models.get_metric_names()
+    metric_names = models.get_metric_names(triplet_loss=args.extra_positives is not None)
     iters_per_epoch = train_loader.num_batches // args.update_freq
 
     # Set print_freq to 10% of iterations if default value (-1) is used
@@ -415,6 +415,8 @@ def train(train_loader, model, criterion, optimizer, scaler, epoch, lr_schedule,
     model.train()
 
     end = time.time()
+    EPOCH_TRIPLET = max(1, getattr(args, 'warmup_epochs', 1))  # or set to 3 if you want
+    EPOCH_TRIPLET = 0  # for debugging picky nan triplet loss
     for data_iter, inputs in enumerate(train_loader):
         optim_iter = data_iter // args.update_freq
 
@@ -443,13 +445,16 @@ def train(train_loader, model, criterion, optimizer, scaler, epoch, lr_schedule,
         # compute output
         with amp.autocast(enabled=not args.disable_amp):
             outputs = model(*inputs)
+            # Pass debug and disable_triplet flags for CLIPLoss
+            outputs['debug'] = getattr(args, 'debug', False)
+            outputs['disable_triplet'] = (epoch < EPOCH_TRIPLET)
             loss_dict = criterion(outputs)
             loss = loss_dict["loss"]
             loss /= args.update_freq
 
         if not math.isfinite(loss.item()):
             print("Loss is {}, stopping training".format(loss.item()))
-            print(*[f'{k}: {v.item()}.4f' for k, v in loss_dict.items()])
+            print(*[f'{k}: {v.item():.4f}' for k, v in loss_dict.items()])
             sys.exit(1)
 
         scaler.scale(loss).backward()
