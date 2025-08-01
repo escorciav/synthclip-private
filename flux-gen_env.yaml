@@ -1,0 +1,6 @@
+name: flux-gen
+channels:
+  - defaults
+dependencies:
+  - python=3.12
+prefix: /home/SERILOCAL/v.castillo/install/bin/miniconda3/envs/flux-gen
